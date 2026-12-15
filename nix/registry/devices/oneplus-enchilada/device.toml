@@ -1,0 +1,65 @@
+# OnePlus 6 (enchilada), Qualcomm SDM845.
+# Draft entry from ztConflo's postmarketOS fallback, extended with the
+# OnePlus 6 UCM overlay (speaker on MultiMedia3 / headphone jack) and the
+# userspace packages the GSI does not carry. status stays "untested" until a
+# ztConflo build boots on the phone (ztconflo promote).
+
+[device]
+codename = "oneplus-enchilada"
+name = "OnePlus 6"
+arch = "aarch64"
+status = "untested"
+origin = "pmos"
+
+[source.pmos]
+pmaports_commit = "817ed870e92a64963d926354fb74c75090811fcc"
+device_pkg = "device-oneplus-enchilada"
+kernel_pkg = "linux-postmarketos-qcom-sdm845"
+firmware_pkgs = ["firmware-oneplus-sdm845"]
+category = "community"
+
+[kernel]
+mainline = true
+version = "6.11.0"
+artifacts_sha256 = ""
+soc = "sdm845"
+gpu_driver = "freedreno"
+
+[boot]
+flash_method = "fastboot"
+bootimg_header_version = 0
+kernel_offset = "0x00008000"
+ramdisk_offset = "0x01000000"
+tags_offset = "0x00000100"
+base = "0x00000000"
+second_offset = "0x00f00000"
+pagesize = 4096
+dtb = "qcom/sdm845-oneplus-enchilada"
+cmdline = "console=ttyMSM0,115200"
+append_dtb = true
+qcdt = false
+sparse = true
+rootfs_target = "userdata"
+defaulted = ["bootimg_header_version"]
+
+[userspace]
+daemons = ["rmtfs", "pd-mapper", "tqftpserv"]
+
+[ztmetro]
+scale = 2.5
+vibrator = "auto"
+rotation = 0
+
+[ial]
+Display1 = { backend = "generic", node = "auto", curve = "linear" }
+Haptics1 = { backend = "generic", device = "auto" }
+Sleep1 = { backend = "generic", method = "s2idle" }
+
+[android]
+binder = "binderfs"
+gralloc = "gbm"
+
+[verified]
+date = ""
+by = ""
+checklist = {}

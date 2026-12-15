@@ -1,0 +1,16 @@
+# Extra Arch Linux ARM packages the ztOS GSI does not carry.
+# Same set the OnePlus 6T community port installs.
+modemmanager
+libqmi
+libmbim
+bluez
+bluez-utils
+vulkan-freedreno
+libcamera
+libcamera-tools
+libcamera-ipa
+pipewire-libcamera
+gst-plugin-libcamera
+gst-plugins-good
+snapshot
+grim

@@ -1,12 +1,21 @@
 {
-  description = "ztOS development shell for the Arch Linux ARM port";
+  description = "ztOS development shell and NixOS build/flash support for the Arch Linux ARM port";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    ztconflo = {
+      url = "github:Zerone-Laboratories/ztconflo";
+      flake = false;
+    };
   };
 
   outputs =
-    { self, nixpkgs, ... }:
+    {
+      self,
+      nixpkgs,
+      ztconflo,
+      ...
+    }:
     let
       systems = [
         "x86_64-linux"
@@ -124,11 +133,129 @@
             echo "  firmware:  $ZTOS_EDK2"
           '';
         };
+
+      # Tools and wrapper scripts for the OnePlus 6 (enchilada) target.
+      mkEnchilada =
+        pkgs:
+        let
+          ztconfloRuntime = with pkgs; [
+            bashInteractive
+            coreutils
+            git
+            python3
+            pmbootstrap
+            qemu-user
+            android-tools
+            arch-install-scripts
+            libarchive
+            util-linux
+            multipath-tools
+            e2fsprogs
+            dosfstools
+            mtools
+            openssl
+            gnutar
+            gzip
+            xz
+            zstd
+            cpio
+            kmod
+            curl
+            wget
+            rsync
+            file
+            fakeroot
+            findutils
+            gnugrep
+            gnused
+          ];
+          ztconfloEnv = ''
+            export PYTHONPATH="${ztconflo}''${PYTHONPATH:+:$PYTHONPATH}"
+          '';
+          mkWrapper =
+            name: script: extraArgs:
+            pkgs.writeShellApplication {
+              inherit name;
+              runtimeInputs = ztconfloRuntime;
+              text = ''
+                ${ztconfloEnv}
+                exec bash ${script} ${extraArgs}
+              '';
+            };
+          buildEnchilada = mkWrapper "ztos-build-enchilada" ./nix/build-enchilada.sh "\"$@\"";
+          flashEnchilada = mkWrapper "ztos-flash-enchilada" ./nix/flash-enchilada.sh "\"$@\"";
+          lookupEnchilada = mkWrapper "ztos-lookup-enchilada" ./nix/build-enchilada.sh "";
+          promoteEnchilada = pkgs.writeShellApplication {
+            name = "ztos-promote-enchilada";
+            runtimeInputs = ztconfloRuntime ++ [ pkgs.openssh ];
+            text = ''
+              ${ztconfloEnv}
+              repo=$(git rev-parse --show-toplevel)
+              cd "$repo"
+              exec python3 -m ztconflo promote oneplus-enchilada \
+                --registry "$repo/nix/registry" "$@"
+            '';
+          };
+        in
+        {
+          packages = {
+            build-enchilada = buildEnchilada;
+            flash-enchilada = flashEnchilada;
+            promote-enchilada = promoteEnchilada;
+          };
+          apps = {
+            build-enchilada = {
+              type = "app";
+              program = "${buildEnchilada}/bin/ztos-build-enchilada";
+            };
+            flash-enchilada = {
+              type = "app";
+              program = "${flashEnchilada}/bin/ztos-flash-enchilada";
+            };
+            promote-enchilada = {
+              type = "app";
+              program = "${promoteEnchilada}/bin/ztos-promote-enchilada";
+            };
+            lookup-enchilada = {
+              type = "app";
+              program = "${pkgs.writeShellApplication {
+                name = "ztos-lookup-enchilada";
+                runtimeInputs = ztconfloRuntime;
+                text = ''
+                  ${ztconfloEnv}
+                  repo=$(git rev-parse --show-toplevel)
+                  cd "$repo"
+                  exec python3 -m ztconflo lookup oneplus-enchilada \
+                    --registry "$repo/nix/registry" "$@"
+                '';
+              }}/bin/ztos-lookup-enchilada";
+            };
+            default = {
+              type = "app";
+              program = "${buildEnchilada}/bin/ztos-build-enchilada";
+            };
+          };
+        };
     in
     {
       devShells = forAllSystems (pkgs: {
         default = mkDevShell pkgs;
       });
+
+      packages = forAllSystems (system: (mkEnchilada system).packages);
+      apps = forAllSystems (system: (mkEnchilada system).apps);
+
+      nixosModules.default =
+        {
+          lib,
+          pkgs,
+          ...
+        }:
+        {
+          boot.binfmt.emulatedSystems = lib.mkAfter [ "aarch64-linux" ];
+          services.udev.packages = lib.mkAfter [ pkgs.android-udev-rules ];
+          environment.systemPackages = lib.mkAfter [ pkgs.android-tools ];
+        };
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
     };

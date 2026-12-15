@@ -18,7 +18,24 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "ztconflo": "ztconflo"
+      }
+    },
+    "ztconflo": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793162398,
+        "narHash": "sha256-foxVDl6soiwKuJlCVKmBDhFToipL5jne3/pbmiqRkbU=",
+        "owner": "Zerone-Laboratories",
+        "repo": "ztconflo",
+        "rev": "39a9d2d1b99fbf38e8a8a66daed0300bca150e9b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Zerone-Laboratories",
+        "repo": "ztconflo",
+        "type": "github"
       }
     }
   },
