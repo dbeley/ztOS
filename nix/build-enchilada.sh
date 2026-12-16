@@ -42,6 +42,24 @@ fi
 . "$REPO/nix/binfmt.sh"
 ensure_qemu_aarch64_binfmt
 
+# pmaports enables usr-merge (/lib -> usr/lib); a rootfs chroot created by an
+# older pmaports has a real /lib directory, so packages that install under
+# /usr/lib (the kernel's modules) make the kmod trigger look for missing
+# /lib/modules/<ver>. Drop such stale chroots so pmbootstrap recreates them.
+CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/ztconflo
+ROOTFS_CHROOT="$CACHE/pmbootstrap/chroot_rootfs_oneplus-enchilada"
+if [ -d "$ROOTFS_CHROOT" ] && [ -e "$ROOTFS_CHROOT/lib" ] && [ ! -L "$ROOTFS_CHROOT/lib" ]; then
+	echo "== stale pre-usrmerge rootfs chroot found; zapping pmbootstrap chroots =="
+	if command -v pmbootstrap >/dev/null 2>&1; then
+		pmbootstrap -c "$CACHE/pmbootstrap/pmbootstrap.cfg" \
+			--work "$CACHE/pmbootstrap" \
+			--aports "${ZTOS_PMAPORTS:-$CACHE/pmaports}" \
+			-y zap
+	else
+		sudo rm -rf "$ROOTFS_CHROOT"
+	fi
+fi
+
 run_build_gsi() {
 	if [ -n "${ZTOS_BUILD_GSI:-}" ] && [ -x "$ZTOS_BUILD_GSI" ]; then
 		"$ZTOS_BUILD_GSI"

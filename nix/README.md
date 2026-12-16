@@ -64,7 +64,10 @@ Environment overrides for `build-enchilada`:
   branch `port/oneplus-enchilada`. Upstream `ztos-devices` is the canonical
   home for it; the copy makes the ztOS flake self-contained.
 - The build needs root-owned files inside its work root, so ztConflo calls
-  `sudo`; run from an interactive terminal on NixOS.
+  `sudo`; run from an interactive terminal on NixOS. If an old
+  `~/.cache/ztconflo/pmbootstrap/chroot_rootfs_oneplus-enchilada` predates
+  pmaports' usr-merge (`/lib -> usr/lib`), the script zaps pmbootstrap's
+  chroots before building so the new kernel modules path triggers work.
 - The GSI build check (`ztos-ial check`) runs an aarch64 binary through
   binfmt; use `boot.binfmt.emulatedSystems` or let the script register it.
 - Status of the target is `untested`: after a real boot run
