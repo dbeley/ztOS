@@ -1,3 +1,26 @@
+diff --git a/ztconflo/build.py b/ztconflo/build.py
+index 4dffe79..e152bab 100644
+--- a/ztconflo/build.py
++++ b/ztconflo/build.py
+@@ -345,7 +345,7 @@ def build_gsi(res: Resolution, settings: Settings, registry: Registry, run: Runn
+         # what the GSI does not carry and the phone needs (the J5: BlueZ);
+         # no download sandbox, which wants Landlock from the kernel running pacman
+         run.run(["arch-chroot", root, "pacman", "-S", "--needed", "--noconfirm", "--disable-sandbox",
+-                 *extra_pkgs], root=True)
++                 *extra_pkgs], root=True, env={"PATH": rootfs.ROOT_PATH})
+     rootfs.configure(run, root, entry, Path.home() / ".ssh/id_ed25519.pub")
+     ial_check(run, root)
+ 
+@@ -360,7 +360,8 @@ def ial_check(run: Runner, root: Path) -> None:
+     if not run.dry_run and not (root / "usr/bin/ztos-ial").exists():
+         run.log("    the GSI has no /usr/bin/ztos-ial: ztOSIAL check skipped")
+         return
+-    r = run.run(["arch-chroot", root, "/usr/bin/ztos-ial", "check", "--root", "/"], root=True, check=False)
++    r = run.run(["arch-chroot", root, "/usr/bin/ztos-ial", "check", "--root", "/"], root=True, check=False,
++                env={"PATH": rootfs.ROOT_PATH})
+     if r.returncode != 0:
+         raise Exit(Exit.BUILD_FAILED, f"ztos-ial check failed ({r.returncode}): the device layer does not give "
+                                       f"the GSI what it needs; its output is above")
 diff --git a/ztconflo/pmos.py b/ztconflo/pmos.py
 index bb799b5..74f09b3 100644
 --- a/ztconflo/pmos.py
@@ -45,6 +68,29 @@ index bb799b5..74f09b3 100644
      if out.returncode != 0 or not out.stdout.strip():
          raise Exit(Exit.BUILD_FAILED, f"cannot read pmbootstrap's work folder version: {out.stderr.strip()}")
      return out.stdout.strip()
+diff --git a/ztconflo/rootfs.py b/ztconflo/rootfs.py
+index c9b780b..cf5ff51 100644
+--- a/ztconflo/rootfs.py
++++ b/ztconflo/rootfs.py
+@@ -14,6 +14,9 @@ from .runner import Runner
+ 
+ KEYRING_URL = "http://mirror.archlinuxarm.org/aarch64/core/"
+ DEFAULT_USER = "alarm"        # what ztOSMobile's session scripts and sudoers expect
++# PATH inside the Arch root for arch-chroot calls: on NixOS the host PATH only
++# contains Nix-store paths, which do not exist inside the root.
++ROOT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ 
+ BASE = ["base", "systemd", "archlinuxarm-keyring", "sudo", "openssh", "networkmanager", "greetd",
+         "mesa", "vulkan-icd-loader", "pipewire", "pipewire-pulse", "wireplumber", "modemmanager"]
+@@ -106,7 +109,7 @@ def kernel_side(run: Runner, root: Path, kernel_tree: Path) -> None:
+ 
+ 
+ def chroot(run: Runner, root: Path, script: str) -> None:
+-    run.run(["arch-chroot", root, "/bin/bash", "-euc", script], root=True)
++    run.run(["arch-chroot", root, "/bin/bash", "-euc", script], root=True, env={"PATH": ROOT_PATH})
+ 
+ 
+ def ztmetro_from_source(run: Runner, root: Path, src: Path, jobs: int) -> None:
 diff --git a/ztconflo/setup.py b/ztconflo/setup.py
 index 94f473a..6002fdd 100644
 --- a/ztconflo/setup.py
