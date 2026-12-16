@@ -4,12 +4,13 @@ The flake exposes ztConflo and the enchilada registry entry so a build and
 flash run entirely from NixOS:
 
 ```sh
-# NixOS: enable aarch64 binfmt (the module also adds fastboot udev rules)
+# NixOS: enable aarch64 binfmt (the module also adds pkgs.android-tools)
 nixos-rebuild switch --flake .#nixosModule   # or import nixosModules.default
 # or manually, in configuration.nix:
 #   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
-#   services.udev.packages = [ pkgs.android-udev-rules ];
-#   users.groups.adbusers = {};
+#   environment.systemPackages = [ pkgs.android-tools ];
+# (current systemd uaccess rules grant the logged-in user fastboot/adb access;
+#  android-udev-rules was removed from nixpkgs in favour of them)
 
 # check that the phone resolves to the enchilada registry entry
 nix run .#lookup-enchilada

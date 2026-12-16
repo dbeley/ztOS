@@ -253,7 +253,6 @@
         }:
         {
           boot.binfmt.emulatedSystems = lib.mkAfter [ "aarch64-linux" ];
-          services.udev.packages = lib.mkAfter [ pkgs.android-udev-rules ];
           environment.systemPackages = lib.mkAfter [ pkgs.android-tools ];
         };
 
