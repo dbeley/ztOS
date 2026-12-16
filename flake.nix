@@ -152,8 +152,7 @@
           ztconfloPatched = pkgs.runCommand "ztconflo-nixos-patched" { } ''
             cp -r ${ztconflo} $out
             chmod -R u+w $out
-            sed -i 's#return Path("/usr/bin/mke2fs").exists()#return shutil.which("mke2fs") is not None#' $out/ztconflo/setup.py
-            sed -i 's#return "/usr/bin/mke2fs"#return shutil.which("mke2fs") or "mke2fs"#' $out/ztconflo/setup.py
+            ${pkgs.patch}/bin/patch -d $out -p1 < ${./nix/ztconflo-nixos.patch}
           '';
           ztconfloRuntime = with pkgs; [
             bashInteractive

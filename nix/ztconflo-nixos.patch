@@ -1,0 +1,66 @@
+diff --git a/ztconflo/pmos.py b/ztconflo/pmos.py
+index bb799b5..74f09b3 100644
+--- a/ztconflo/pmos.py
++++ b/ztconflo/pmos.py
+@@ -3,6 +3,7 @@
+ 
+ Nothing here sources a shell file: deviceinfo and APKBUILD are read as text,
+ so a pmaports checkout is never run as code on the host."""
++import os
+ import re
+ import shlex
+ import shutil
+@@ -224,11 +225,30 @@ def work_version() -> str:
+     tool = shutil.which("pmbootstrap")
+     if not tool:
+         raise Exit(Exit.BUILD_FAILED, "pmbootstrap is not installed (pip install --user pmbootstrap, or the AUR package)")
+-    with open(tool, "rb") as f:
+-        line = f.readline().decode(errors="replace")
+-    python = shlex.split(line[2:])[0] if line.startswith("#!") else "python3"
++
++    def shebang(path: Path) -> str:
++        with open(path, "rb") as f:
++            line = f.readline().decode(errors="replace")
++        return shlex.split(line[2:])[0] if line.startswith("#!") else ""
++
++    python = shebang(Path(tool))
++    env = None
++    # On NixOS (and other distro wrappers) pmbootstrap is a shell script that
++    # execs a wrapped Python script; find that interpreter and its site-packages
++    # instead of trying to run the shell wrapper as Python.
++    if not python or "python" not in Path(python).name:
++        wrapped = Path(tool).with_name("." + Path(tool).name + "-wrapped")
++        if wrapped.is_file():
++            python = shebang(wrapped) or python
++        root = Path(tool).resolve().parent.parent
++        sites = list(root.glob("lib/python*/site-packages"))
++        if sites:
++            env = dict(os.environ)
++            env["PYTHONPATH"] = os.pathsep.join(str(s) for s in sites)
++    if not python or "python" not in Path(python).name:
++        python = "python3"
+     out = subprocess.run([python, "-c", "import pmb.config; print(pmb.config.work_version)"],
+-                         capture_output=True, text=True)
++                         capture_output=True, text=True, env=env)
+     if out.returncode != 0 or not out.stdout.strip():
+         raise Exit(Exit.BUILD_FAILED, f"cannot read pmbootstrap's work folder version: {out.stderr.strip()}")
+     return out.stdout.strip()
+diff --git a/ztconflo/setup.py b/ztconflo/setup.py
+index 94f473a..6002fdd 100644
+--- a/ztconflo/setup.py
++++ b/ztconflo/setup.py
+@@ -32,12 +32,12 @@ class Need:
+                 return False
+         if self.name == "mke2fs":
+             # e2fsprogs' own: an Android SDK copy in PATH does not count
+-            return Path("/usr/bin/mke2fs").exists()
++            return shutil.which("mke2fs") is not None
+         return shutil.which(self.name) is not None
+ 
+     def where(self) -> str:
+         if self.name == "mke2fs":
+-            return "/usr/bin/mke2fs"
++            return shutil.which("mke2fs") or "mke2fs"
+         if self.name in ("qemu aarch64", "textual"):
+             return "installed"
+         return shutil.which(self.name) or ""
