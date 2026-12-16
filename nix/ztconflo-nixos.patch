@@ -91,6 +91,31 @@ index c9b780b..cf5ff51 100644
  
  
  def ztmetro_from_source(run: Runner, root: Path, src: Path, jobs: int) -> None:
+diff --git a/ztconflo/runner.py b/ztconflo/runner.py
+index 09154f2..ee637f0 100644
+--- a/ztconflo/runner.py
++++ b/ztconflo/runner.py
+@@ -3,6 +3,7 @@
+ what a real run would do, and tests can record it."""
+ import os
+ import shlex
++import shutil
+ import subprocess
+ import sys
+ 
+@@ -26,8 +27,11 @@ class Runner:
+             env: dict | None = None, cwd=None) -> subprocess.CompletedProcess:
+         cmd = [str(c) for c in cmd]
+         if root and os.geteuid() != 0:
++            # Resolve sudo from the host PATH before env (e.g. a root-only PATH
++            # for arch-chroot) is applied to the subprocess environment.
++            sudo = shutil.which("sudo") or "sudo"
+             # -n: never stop for a password; the CLI asks once up front (sudo -v)
+-            cmd = ["sudo", "-n", *cmd] if self.stream else ["sudo", *cmd]
++            cmd = [sudo, "-n", *cmd] if self.stream else [sudo, *cmd]
+         self.commands.append(cmd)
+         self.log("    " + " ".join(shlex.quote(c) for c in cmd))
+         if self.dry_run:
 diff --git a/ztconflo/setup.py b/ztconflo/setup.py
 index 94f473a..6002fdd 100644
 --- a/ztconflo/setup.py
