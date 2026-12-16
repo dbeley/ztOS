@@ -1,23 +1,24 @@
 diff --git a/ztconflo/build.py b/ztconflo/build.py
-index 4dffe79..e152bab 100644
+index 4dffe79..46b96dd 100644
 --- a/ztconflo/build.py
 +++ b/ztconflo/build.py
-@@ -345,7 +345,7 @@ def build_gsi(res: Resolution, settings: Settings, registry: Registry, run: Runn
+@@ -344,7 +344,8 @@ def build_gsi(res: Resolution, settings: Settings, registry: Registry, run: Runn
+     if extra_pkgs:
          # what the GSI does not carry and the phone needs (the J5: BlueZ);
          # no download sandbox, which wants Landlock from the kernel running pacman
-         run.run(["arch-chroot", root, "pacman", "-S", "--needed", "--noconfirm", "--disable-sandbox",
--                 *extra_pkgs], root=True)
-+                 *extra_pkgs], root=True, env={"PATH": rootfs.ROOT_PATH})
+-        run.run(["arch-chroot", root, "pacman", "-S", "--needed", "--noconfirm", "--disable-sandbox",
++        run.run(["arch-chroot", root, "/usr/bin/env", f"PATH={rootfs.ROOT_PATH}",
++                 "pacman", "-S", "--needed", "--noconfirm", "--disable-sandbox",
+                  *extra_pkgs], root=True)
      rootfs.configure(run, root, entry, Path.home() / ".ssh/id_ed25519.pub")
      ial_check(run, root)
- 
-@@ -360,7 +360,8 @@ def ial_check(run: Runner, root: Path) -> None:
+@@ -360,7 +361,8 @@ def ial_check(run: Runner, root: Path) -> None:
      if not run.dry_run and not (root / "usr/bin/ztos-ial").exists():
          run.log("    the GSI has no /usr/bin/ztos-ial: ztOSIAL check skipped")
          return
 -    r = run.run(["arch-chroot", root, "/usr/bin/ztos-ial", "check", "--root", "/"], root=True, check=False)
-+    r = run.run(["arch-chroot", root, "/usr/bin/ztos-ial", "check", "--root", "/"], root=True, check=False,
-+                env={"PATH": rootfs.ROOT_PATH})
++    r = run.run(["arch-chroot", root, "/usr/bin/env", f"PATH={rootfs.ROOT_PATH}",
++                 "/usr/bin/ztos-ial", "check", "--root", "/"], root=True, check=False)
      if r.returncode != 0:
          raise Exit(Exit.BUILD_FAILED, f"ztos-ial check failed ({r.returncode}): the device layer does not give "
                                        f"the GSI what it needs; its output is above")
@@ -69,7 +70,7 @@ index bb799b5..74f09b3 100644
          raise Exit(Exit.BUILD_FAILED, f"cannot read pmbootstrap's work folder version: {out.stderr.strip()}")
      return out.stdout.strip()
 diff --git a/ztconflo/rootfs.py b/ztconflo/rootfs.py
-index c9b780b..cf5ff51 100644
+index c9b780b..7de4460 100644
 --- a/ztconflo/rootfs.py
 +++ b/ztconflo/rootfs.py
 @@ -14,6 +14,9 @@ from .runner import Runner
@@ -87,35 +88,10 @@ index c9b780b..cf5ff51 100644
  
  def chroot(run: Runner, root: Path, script: str) -> None:
 -    run.run(["arch-chroot", root, "/bin/bash", "-euc", script], root=True)
-+    run.run(["arch-chroot", root, "/bin/bash", "-euc", script], root=True, env={"PATH": ROOT_PATH})
++    run.run(["arch-chroot", root, "/usr/bin/env", f"PATH={ROOT_PATH}", "/bin/bash", "-euc", script], root=True)
  
  
  def ztmetro_from_source(run: Runner, root: Path, src: Path, jobs: int) -> None:
-diff --git a/ztconflo/runner.py b/ztconflo/runner.py
-index 09154f2..ee637f0 100644
---- a/ztconflo/runner.py
-+++ b/ztconflo/runner.py
-@@ -3,6 +3,7 @@
- what a real run would do, and tests can record it."""
- import os
- import shlex
-+import shutil
- import subprocess
- import sys
- 
-@@ -26,8 +27,11 @@ class Runner:
-             env: dict | None = None, cwd=None) -> subprocess.CompletedProcess:
-         cmd = [str(c) for c in cmd]
-         if root and os.geteuid() != 0:
-+            # Resolve sudo from the host PATH before env (e.g. a root-only PATH
-+            # for arch-chroot) is applied to the subprocess environment.
-+            sudo = shutil.which("sudo") or "sudo"
-             # -n: never stop for a password; the CLI asks once up front (sudo -v)
--            cmd = ["sudo", "-n", *cmd] if self.stream else ["sudo", *cmd]
-+            cmd = [sudo, "-n", *cmd] if self.stream else [sudo, *cmd]
-         self.commands.append(cmd)
-         self.log("    " + " ".join(shlex.quote(c) for c in cmd))
-         if self.dry_run:
 diff --git a/ztconflo/setup.py b/ztconflo/setup.py
 index 94f473a..6002fdd 100644
 --- a/ztconflo/setup.py
