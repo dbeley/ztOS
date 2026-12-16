@@ -31,6 +31,10 @@
         pkgs:
         if pkgs.stdenv.hostPlatform.isAarch64 then pkgs.OVMF else pkgs.pkgsCross.aarch64-multiplatform.OVMF;
 
+      # ztOS's SDK compiles .ui files by calling pyside6-uic or /usr/lib/qt6/uic.
+      # NixOS has neither path, so provide the standard name as a wrapper over Qt's uic.
+      mkPyside6Uic = pkgs: pkgs.writeShellScriptBin "pyside6-uic" ''exec ${pkgs.qt6.qtbase}/libexec/uic -g python "$@"'';
+
       mkDevShell =
         pkgs:
         let
@@ -114,13 +118,16 @@
             openssh
             socat
             android-tools
+            heimdall
+            arch-install-scripts
             imagemagick
+            (mkPyside6Uic pkgs)
 
             # The emulator: system and user mode QEMU, its tools, and the
             # aarch64 UEFI firmware that the installer passes with -bios.
             qemu
             qemu-utils
-            qemu-user
+            (pkgs.pkgsStatic.qemu-user)
             ovmf
           ];
 
@@ -138,13 +145,24 @@
       mkEnchilada =
         pkgs:
         let
+          pythonTextual = pkgs.python3.withPackages (ps: [ ps.textual ]);
+          pyside6Uic = mkPyside6Uic pkgs;
+          # ztConflo's preflight checks /usr/bin/mke2fs (Arch-only path); NixOS
+          # keeps it in the Nix store, so resolve it through PATH instead.
+          ztconfloPatched = pkgs.runCommand "ztconflo-nixos-patched" { } ''
+            cp -r ${ztconflo} $out
+            chmod -R u+w $out
+            sed -i 's#return Path("/usr/bin/mke2fs").exists()#return shutil.which("mke2fs") is not None#' $out/ztconflo/setup.py
+            sed -i 's#return "/usr/bin/mke2fs"#return shutil.which("mke2fs") or "mke2fs"#' $out/ztconflo/setup.py
+          '';
           ztconfloRuntime = with pkgs; [
             bashInteractive
             coreutils
             git
-            python3
+            pythonTextual
             pmbootstrap
-            qemu-user
+            # static so binfmt F (fix-binary) works inside the phone chroot
+            (pkgs.pkgsStatic.qemu-user)
             android-tools
             arch-install-scripts
             libarchive
@@ -153,9 +171,12 @@
             e2fsprogs
             dosfstools
             mtools
+            dtc
+            heimdall
             openssl
             gnutar
             gzip
+            bzip2
             xz
             zstd
             cpio
@@ -168,9 +189,11 @@
             findutils
             gnugrep
             gnused
+            gawk
+            pyside6Uic
           ];
           ztconfloEnv = ''
-            export PYTHONPATH="${ztconflo}''${PYTHONPATH:+:$PYTHONPATH}"
+            export PYTHONPATH="${ztconfloPatched}''${PYTHONPATH:+:$PYTHONPATH}"
           '';
           mkWrapper =
             name: script: extraArgs:
@@ -182,7 +205,16 @@
                 exec bash ${script} ${extraArgs}
               '';
             };
-          buildEnchilada = mkWrapper "ztos-build-enchilada" ./nix/build-enchilada.sh "\"$@\"";
+          buildGsi = mkWrapper "ztos-build-gsi" ./nix/build-gsi.sh "\"$@\"";
+          buildEnchilada = pkgs.writeShellApplication {
+            name = "ztos-build-enchilada";
+            runtimeInputs = ztconfloRuntime;
+            text = ''
+              ${ztconfloEnv}
+              export ZTOS_BUILD_GSI="${buildGsi}/bin/ztos-build-gsi"
+              exec bash ${./nix/build-enchilada.sh} "$@"
+            '';
+          };
           flashEnchilada = mkWrapper "ztos-flash-enchilada" ./nix/flash-enchilada.sh "\"$@\"";
           lookupEnchilada = mkWrapper "ztos-lookup-enchilada" ./nix/build-enchilada.sh "";
           promoteEnchilada = pkgs.writeShellApplication {
@@ -200,6 +232,7 @@
         {
           packages = {
             build-enchilada = buildEnchilada;
+            build-gsi = buildGsi;
             flash-enchilada = flashEnchilada;
             promote-enchilada = promoteEnchilada;
           };
@@ -207,6 +240,10 @@
             build-enchilada = {
               type = "app";
               program = "${buildEnchilada}/bin/ztos-build-enchilada";
+            };
+            build-gsi = {
+              type = "app";
+              program = "${buildGsi}/bin/ztos-build-gsi";
             };
             flash-enchilada = {
               type = "app";

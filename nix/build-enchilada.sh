@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Build a flashable ztOS image for the OnePlus 6 (enchilada) with ztConflo.
 #
-# ztConflo fetches the ztOS GSI (default 0.2.3), builds the postmarketOS
-# mainline sdm845 kernel/firmware with pmbootstrap and assembles the device
-# layer from the registry entry in nix/registry. Needs sudo (pmbootstrap
-# chroot, root-owned rootfs) and aarch64 binfmt emulation (see nix/README.md).
+# ztConflo needs the ztOS GSI, builds the postmarketOS mainline sdm845
+# kernel/firmware with pmbootstrap and assembles the device layer from the
+# registry entry in nix/registry. Upstream does not publish the GSI tarball
+# (the release asset URL is 404), so if no local GSI exists this script builds
+# it first with the ztOS installer (`nix run .#build-gsi`).
+#
+# Needs sudo (pmbootstrap chroot, root-owned rootfs, temporary binfmt
+# registration if binfmt is not enabled in NixOS). See nix/README.md.
 #
 # Usage: nix run .#build-enchilada [-- extra ztconflo args]
 # Environment:
-#   ZTOS_GSI       GSI version, path or URL (default: 0.2.3)
+#   ZTOS_GSI       GSI version, local tarball path or URL (default: repo VERSION, 0.2.3)
 #   ZTOS_OUT       output base directory (default: ./out -> out/oneplus-enchilada)
 #   ZTOS_PMAPORTS  pmaports checkout (default: ztConflo's ~/.cache/ztconflo/pmaports)
 #   ZTOS_REGISTRY  registry path (default: ./nix/registry)
@@ -18,7 +22,12 @@ REPO=$(git rev-parse --show-toplevel)
 cd "$REPO"
 REG=${ZTOS_REGISTRY:-$REPO/nix/registry}
 OUT=${ZTOS_OUT:-$REPO/out}
-GSI=${ZTOS_GSI:-0.2.3}
+GSI_VERSION=$(tr -d ' \n' < "$REPO/VERSION" | cut -d- -f1)
+GSI=${ZTOS_GSI:-$GSI_VERSION}
+
+if [ -d /run/wrappers/bin ]; then
+	export PATH="/run/wrappers/bin:$PATH"
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
 	echo "error: python3 not found (run through: nix run .#build-enchilada)" >&2
@@ -29,7 +38,42 @@ if [ -z "${PYTHONPATH:-}" ] || ! python3 -c 'import ztconflo' >/dev/null 2>&1; t
 	exit 1
 fi
 
-args=(build oneplus-enchilada --registry "$REG" --gsi "$GSI" --out "$OUT")
+# shellcheck source=nix/binfmt.sh
+. "$REPO/nix/binfmt.sh"
+ensure_qemu_aarch64_binfmt
+
+run_build_gsi() {
+	if [ -n "${ZTOS_BUILD_GSI:-}" ] && [ -x "$ZTOS_BUILD_GSI" ]; then
+		"$ZTOS_BUILD_GSI"
+	else
+		python3 "$REPO/installer/ztos" build --target gsi --password ztos
+	fi
+}
+
+GSI_ARG="$GSI"
+case "$GSI" in
+http://* | https://* | *.zst | *.gz | */*) ;;
+*)
+	LOCAL_GSI="$REPO/build/ztos/gsi/ztos-gsi-$GSI-aarch64.tar.zst"
+	if [ -f "$LOCAL_GSI" ]; then
+		GSI_ARG="$LOCAL_GSI"
+	elif [ "$GSI" = "$GSI_VERSION" ]; then
+		case " $* " in
+		*--dry-run*)
+			# do not spend an hour building the GSI for a dry run; let ztConflo
+			# print what it would do with the version
+			;;
+		*)
+			echo "== no published ztOS GSI $GSI (upstream release asset is 404); building it locally =="
+			run_build_gsi
+			GSI_ARG="$LOCAL_GSI"
+			;;
+		esac
+	fi
+	;;
+esac
+
+args=(build oneplus-enchilada --registry "$REG" --gsi "$GSI_ARG" --out "$OUT")
 if [ -n "${ZTOS_PMAPORTS:-}" ]; then
 	args+=(--pmaports "$ZTOS_PMAPORTS")
 fi

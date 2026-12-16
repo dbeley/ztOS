@@ -116,7 +116,7 @@ def check_host(arch: str = "aarch64"):
     for tool in ("unshare", "newuidmap", "bsdtar", "mkfs.fat", "mcopy", "mmd", "sfdisk", "python3", "xz"):
         if shutil.which(tool) is None:
             missing.append(tool)
-    if not Path("/usr/bin/mke2fs").exists() and not Path("/usr/sbin/mke2fs").exists():
+    if shutil.which("mke2fs") is None:
         missing.append("mke2fs (e2fsprogs)")
     host = {"arm64": "aarch64", "amd64": "x86_64"}.get(platform.machine(), platform.machine())
     if host != arch and not Path(f"/proc/sys/fs/binfmt_misc/qemu-{arch}").exists():
@@ -474,7 +474,9 @@ def run_stage(s: Settings, log: Path) -> None:
     s.dir.mkdir(parents=True, exist_ok=True)
     stage_dir = s.dir / "stage"
     build_apps(stage_dir, s.machine)
-    mke2fs = "/usr/bin/mke2fs" if Path("/usr/bin/mke2fs").exists() else "/usr/sbin/mke2fs"
+    mke2fs = shutil.which("mke2fs")
+    if mke2fs is None:
+        raise Fail("mke2fs not found (install e2fsprogs)")
     env = {
         "ROOTFS": str(s.dir / "root"), "SRC": str(ROOT), "STAGEDIR": str(stage_dir),
         "TARGET": s.target, "ARCH": s.machine, "TARBALL": str(s.tarball),
