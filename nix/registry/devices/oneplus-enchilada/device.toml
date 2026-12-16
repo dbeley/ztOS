@@ -12,7 +12,7 @@ status = "untested"
 origin = "pmos"
 
 [source.pmos]
-pmaports_commit = "817ed870e92a64963d926354fb74c75090811fcc"
+pmaports_commit = "16e54b99768baefe207158b1e241c47a7caa7ad9"
 device_pkg = "device-oneplus-enchilada"
 kernel_pkg = "linux-postmarketos-qcom-sdm845"
 firmware_pkgs = ["firmware-oneplus-sdm845"]
@@ -20,7 +20,7 @@ category = "community"
 
 [kernel]
 mainline = true
-version = "6.11.0"
+version = "7.1_rc1"
 artifacts_sha256 = ""
 soc = "sdm845"
 gpu_driver = "freedreno"
